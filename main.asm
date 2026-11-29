@@ -821,6 +821,7 @@ attack_sr_ret:
 
 /* 
     Special move functions:
+    
 */
 
 move_heavy_strike:
