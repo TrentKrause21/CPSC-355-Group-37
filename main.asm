@@ -659,8 +659,8 @@ special_sr_input:
     str w21, [x2, spec_mp]
     ldr x21, [x2] //go to the spell on the spell table
     ldr x21, [x21, spec_e_func] //get special move function pointer from table
-    mov x0, x19
-    mov x1, x20
+    mov x0, x19     // x0 = player struct
+    mov x1, x20     // x1 = enemy struct
     blr x21
     //return whatever x0 happens to be (should be set by the special funciton)
 special_sr_ret:
@@ -844,22 +844,49 @@ attack_sr_ret:
 .global move_heavy_strike
 //  move_heavy_strike(x0 = player struct, x1 = enemy struct) -> x0 = 0: enemy lived, 1: enemy died
 move_heavy_strike:
-    stp     fp, lr, [sp, #-32]!
+    stp     fp, lr, [sp, #-48]!
     mov     fp, sp
     
+    str     x0, [fp, #16]   // save player struct pointer
+    str     x1, [fp, #24]   // save enemy struct pointer
+
+    bl      random
+
+    mov     x3, #100
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod 100
+    sub     x0, x0, x2              // x0 = rand num from 0-100
+
+    cmp     w0, heavy_strike_miss_chance
+    b.lt    move_heavy_strike_miss  // if random percent is less than miss chance, ret.
+
+    ldr     x0, [fp, #16]   // load player struct pointer
+    ldr     x1, [fp, #24]   // load enemy struct pointer
+
     ldr     w2, [x0, struct_att]    // get original attack value
-    str     w2, [fp, #16]  // save original attack value
+    str     w2, [fp, #32]  // save original attack value
     
     mov     w3, #2
     mul     w2, w2, w3      // double damage
     str     w2, [x0, struct_att]    // store it in player stat teporarily
 
-    bl      attack_sr   // do attack
+    bl      attack_sr       // do attack
 
-    ldr     w2, [fp, #16]
-    str     w2, [x28, struct_att]   // save original attack value to struct
+    ldr     x1, [fp, #16]   // load player struct pointer
+    ldr     w2, [fp, #32]
+    str     w2, [x1, struct_att]    // save original attack value to struct
                                     // x0 never changed after attack_sr
-    ldp     fp, lr, [sp], #32
+    b       move_heavy_strike_ret
+move_heavy_strike_miss:
+    ldr     x1, [fp, #24]   // load enemy struct pointer
+
+    ldr     x0, =fmt_dodge_success
+    ldr     x1, [x1, struct_name]   // print attack missed
+    bl      printf
+    mov     x0, #0                  // enemy dodged and didnt fall
+    b       move_heavy_strike_ret
+move_heavy_strike_ret:
+    ldp     fp, lr, [sp], #48
     ret
 
 move_fireball:
