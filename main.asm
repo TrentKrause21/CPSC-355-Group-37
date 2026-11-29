@@ -656,7 +656,8 @@ special_sr_input:
     //-1 mp then use move
     sub w21, w21, 1
     str w21, [x2, spec_mp]
-    ldr x21, [x2, spec_e_func] //get special move function pointer
+    ldr x21, [x2] //go to the spell on the spell table
+    ldr x21, [x21, spec_e_func] //get special move function pointer from table
     mov x0, x19
     mov x1, x20
     blr x21
