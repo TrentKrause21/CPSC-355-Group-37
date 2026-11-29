@@ -896,6 +896,23 @@ move_life_drain:
     ret
 
 move_second_wind:
+    stp    fp, lr, [sp, #-32]!
+    str    x0, [fp, #16]  // save player struct pointer
+    ldr    w1, [x0, struct_heal] // get heal value
+    str    w1, [fp, #24]  // save heal value
+
+    ldr    w2, [x0, struct_max_hp] // get max hp
+    mov    w3, #3
+    udiv   w2, w2, w3 // max hp / 3
+    str    w2, [x0, struct_heal] // set heal value to max hp / 3
+
+    bl     heal_sr // heal player
+
+    ldr    x0, [fp, #16]  // restore player struct pointer
+    ldr    w1, [fp, #24]  // restore original heal value
+    str    w1, [x0, struct_heal] // restore original heal value
+
+    ldp    fp, lr, [sp], #32
     ret
 
 move_double_jab:
