@@ -194,7 +194,7 @@ print_title:
 init_player:
     mov     w1, #100              //  health points
     mov     w2, #100              //  max hp
-    mov     w3, #112                  //  attack
+    mov     w3, #10                 //  attack
     mov     w4, #2                  //  deffense
     mov     w5, #8                  //  speed
     mov     w6, #0                  //  special attack  TODO unsure what value to store
@@ -558,7 +558,7 @@ Then let the player choose
 */
 
 //special attacks 
-mov     x0, x19
+    mov     x0, x19
     mov     x1, x20
     bl      special_sr          // shows the move menu and uses the chosen move
     cmp     x0, #1              // 1: enemy killed
@@ -599,6 +599,7 @@ random:
 
     .balign 4
     .global special_sr
+// special_sr(x0 = player struct, x1 = enemy struct)
 //return: 0 if enemy alive, 1 if enemy dead, 2 if cancelled
 special_sr:
     stp     fp, lr, [sp, special_sr_alloc]!
@@ -839,7 +840,26 @@ attack_sr_ret:
     return: int w0 (0 if enemy lives, 1 if enemy is dead)
 */
 
+.balign 4
+.global move_heavy_strike
+//  move_heavy_strike(x0 = player struct, x1 = enemy struct) -> x0 = 0: enemy lived, 1: enemy died
 move_heavy_strike:
+    stp     fp, lr, [sp, #-32]!
+    mov     fp, sp
+    
+    ldr     w2, [x0, struct_att]    // get original attack value
+    str     w2, [fp, #16]  // save original attack value
+    
+    mov     w3, #2
+    mul     w2, w2, w3      // double damage
+    str     w2, [x0, struct_att]    // store it in player stat teporarily
+
+    bl      attack_sr   // do attack
+
+    ldr     w2, [fp, #16]
+    str     w2, [x28, struct_att]   // save original attack value to struct
+                                    // x0 never changed after attack_sr
+    ldp     fp, lr, [sp], #32
     ret
 
 move_fireball:
