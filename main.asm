@@ -113,8 +113,11 @@ fmt_game_quit:      .string "Alright then, enjoy your glory.\n"
 fmt_game_over:      .string "%s has fallen. Game Over"
 
 // Upgrade Messages
-fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase hp by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by%d  "
-fmt_player_upgrade_rare: .string "Choose an option:\n1: Heal 50 hp after every battle\n2: "
+fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase HP by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by%d  "
+fmt_player_upgrade_attack: .string "Attack has been increased by %d\n"
+fmt_player_upgrade_def: .string "Defense has been increased by %d\n"
+fmt_player_upgrade_speed: .string "speed has been increased by %d\n"
+fmt_player_upgrade_hp: .string "HP has been increased by %d\n"
 
 // Enemy names ---- TODO: Come up with actual names
 en_name1:       .string "Brutus the Butcher"
@@ -723,21 +726,33 @@ uphp:
     ldr w21, [x20,#20]
     add w21, w21, w22
     str w21, [x20, #20] 
+    ldr x0, =fmt_player_upgrade_hp
+    mov x1, x22
+    bl printf
     b upend
 upatt:
     ldr w21, [x20,#24]
     add w21, w21, w23
     str w21, [x20, #24] 
+    ldr x0, =fmt_player_upgrade_hp
+    mov x1, x23
+    bl printf
     b upend
 updef:
     ldr w21, [x20,#28]
     add w21, w21, w24
     str w21, [x20, #28] 
+    ldr x0, =fmt_player_upgrade_hp
+    mov x1, x24
+    bl printf
     b upend
 upspeed:
     ldr w21, [x20,#32]
     add w21, w21, w25
     str w21, [x20, #32] 
+    ldr x0, =fmt_player_upgrade_hp
+    mov x1, x25
+    bl printf
     b upend
 upinvalid:
     ldr x0, =fmt_invalid_input
@@ -751,13 +766,6 @@ upend:
     ldp x20, x21, [SP, #16]
     ldp fp, lr, [sp], #64
     RET
-//If we have time Going to do an upgrade that heals or damages the enemy and scales depending on the number of inputs registered in an 10 second period 
-//need to look at svc calls 
-event_hp_gain:
-
-event_hp_loss: 
-
-get_time: 
 
 
 
