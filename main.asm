@@ -835,7 +835,8 @@ attack_sr_ret:
 
 /* 
     Special move functions:
-
+    all of these recive: x0 = pointer to spell user. x1 = pointer to spell target (note that heal spell still targets enemy)
+    return: int w0 (0 if enemy lives, 1 if enemy is dead)
 */
 
 move_heavy_strike:
