@@ -143,11 +143,11 @@ spec_name6:     .string "Reckless Charge"   // 3x attack damage, user takes reco
 
 spec_table:
     .dword spec_name1, move_heavy_strike
-    .dword spec_name2, move_fireball
-    .dword spec_name3, move_life_drain
+//    .dword spec_name2, move_fireball
+//    .dword spec_name3, move_life_drain
     .dword spec_name4, move_second_wind
-    .dword spec_name5, move_double_jab
-    .dword spec_name6, move_reckless_charge
+//    .dword spec_name5, move_double_jab
+//    .dword spec_name6, move_reckless_charge
 
 // Special move messages
 fmt_spec_header:        .string "Special moves:\n"
@@ -627,7 +627,7 @@ special_sr_loop:
     bl printf
 special_sr_loop_skip: // if printing is skipped if null
     add x21, x21, 1
-    cmp x21, 4
+    cmp x21, 2
     b.lt special_sr_loop
     ldr x0, =fmt_player_skip_special
     bl printf
@@ -638,7 +638,7 @@ special_sr_input:
     bl scanf
     ldr w21, [fp, 40]
     //check if input is 5
-    cmp w21, 5
+    cmp w21, 2
     mov x0, 2
     b.eq special_sr_ret
     //check if input is valid
