@@ -1,0 +1,843 @@
+/*
+This is _______TODO
+Created by:
+Naaila Aziz: naaila.aziz@ucalgary.ca
+Eric Chen: ze.chen1@ucalgary.ca
+Andrew Fallow: andrew.fallow@ucalgary.ca
+Trent Krause: trent.krause@ucalgary.ca
+Spencer Nicks: spencer.nicks@ucalgary.cas
+
+This game was created for the CPSC 355 group project
+
+Enjoy!
+*/
+
+define(fp, x29)
+define(lr, x30)
+
+struct_name = 0           // 16 bytes for name
+struct_hp = 16            // 4 bytes for hp
+struct_max_hp = 20        // 4 bytes for max hp
+struct_att = 24           // 4 bytes for attack
+struct_def = 28           // 4 bytes for defense
+struct_spd = 32           // 4 bytes for speed
+struct_special_att = 36   // 4 bytes for special attack
+struct_heal = 40          // 4 bytes for heal. The percentage of health any heal will give, baised off of max HP
+struct_alloc = 44
+
+// Local variables for battle_loop
+enemy_struct_adr = 16                           // start of enemy struct
+battle_alloc = -(16 + 8 + 8) & -16   // space for enemy struct and preservation of x19 and x20
+battle_dealloc = -battle_alloc
+
+main_alloc = -(16 + struct_alloc) & -16 // space for character struct
+main_dealloc = -main_alloc
+
+// Temporary, just trying to figure some stuff out
+alt_alloc = -(16+4) & -16
+alt_dealloc = -alt_alloc
+
+attack_sr_alloc = -(16+(8*4)) & -16    // storage for preservation of registers. just in case
+attack_sr_dealloc = -attack_sr_alloc  
+
+
+special_sr_alloc = -(16 + 16 + 16) & -16          // TODO
+special_sr_reg1 = 16
+special_sr_reg2 = 32
+special_sr_inputadr = 40 
+special_sr_dealloc = -special_sr_alloc  
+
+// special attacks
+spec_entry_size = 16
+spec_e_name = 0             // offset of the name pointer in an entry
+spec_e_func = 8             // offset of the function pointer in an entry
+spec_count = 6              // how many moves exist in spec_table
+spec_slots = 4              // how many players can know at once.
+spec_mp = 4                 // offset of remaining uses of a move on spec_moves table
+spec_max_mp = 8             // offset of max uses of a move on spec_moves table
+
+
+heavy_strike_miss_chance = 35   // % chance Heavy Strike misses
+jab_miss_chance = 20            // % chance each Double Jab hit misses
+second_wind_percent = 30        // % of max hp Second Wind heals
+
+spec_sr_alloc = -(16 + 16) & -16        // fp/lr + x19, x20
+spec_sr_dealloc = -spec_sr_alloc
+use_move_alloc = -(16 + 24) & -16       // fp/lr + x19, x20, x21
+use_move_dealloc = -use_move_alloc
+print_moves_alloc = -(16 + 16) & -16    // fp/lr + x19, x20
+print_moves_dealloc = -print_moves_alloc
+learn_move_alloc = -(16 + 32) & -16     // fp/lr + x19, x20, x21, x22
+learn_move_dealloc = -learn_move_alloc
+move_alloc = -(16 + 16) & -16           // used by the move functions: fp/lr + x19, x20
+move_dealloc = -move_alloc
+
+    .data
+// Formatting Strings
+fmt_break:        .string "-----------------------------------------------------------\n"
+fmt_spacer:       .string "\n\n\n\n\n\n"
+fmt_input_number: .string "%d"
+fmt_input_word: .string "%s"
+choice: .word 0 // Used to keep track of the player's choices
+
+
+.balign 8
+counter: .word 1 //Personal for upgrade event used to increment 
+
+// Universal messages
+fmt_invalid_input:  .string "That is not a valid input. Please try again.\n"
+
+// Main title messages
+fmt_title_screen: .string "        Welcome to TODO___NAME____OF____GAME____.\n               We have been expecting you.\n Lets start with a name, what should we call you gladiator?\n"
+fmt_name_given:   .string "Hello %s, I wont sugar coat it, you're in for a rough time.\n"
+fmt_start_game:   .string "Are you ready to begin your journey to the top? \n1: Yes\n2: No\n"
+
+// Gameplay messages
+fmt_player_turn:    .string "It is %s's turn!\n"
+fmt_player_options: .string "Options:\n 1: Attack\n 2: Heal\n 3:Special Move\n " //  block maybe???
+fmt_player_attack:  .string "You attack! You deal %d damage to the %s.\n"
+fmt_player_special: .string "%d: %s (%d/%d)\n"
+fmt_player_skip_special: .string "5: go back\n"
+
+fmt_heal:    .string "%s healed! Current hp %d/%d.\n"
+
+fmt_battle_start:   .string "Battle begin! %s vs. %s\n"
+
+fmt_damage_taken:   .string "%s has been attacked. %s is now at %hd/%hd HP\n"
+fmt_dodge_success:  .string "%s has dodged an attack.\n"
+fmt_continue_game:  .string "You've won your battle! Would you like to keep going?\n1: Yes\n2: No\n"
+
+fmt_game_quit:      .string "Alright then, enjoy your glory.\n"
+
+fmt_game_over:      .string "%s has fallen. Game Over"
+
+// Upgrade Messages
+fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase hp by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by%d  "
+fmt_player_upgrade_rare: .string "Choose an option:\n1: Heal 50 hp after every battle\n2: "
+
+// Enemy names ---- TODO: Come up with actual names
+en_name1:       .string "Brutus the Butcher"
+en_name2:       .string "Maximus IronJaw"
+en_name3:       .string "The Crimson Retiarius"
+en_name4:       .string "Gorath the Unbroken"    
+en_names:   .dword en_name1, en_name2, en_name3, en_name4
+
+
+/*
+A array filled with special moves. The array can only store 4 moves. 
+*/
+
+//Abilities Names ----
+spec_name1:     .string "Heavy Strike"      // 2x attack damage, 35% chance to miss
+spec_name2:     .string "Fireball"          // attack + special attack damage, can't miss
+spec_name3:     .string "Life Drain"        // attack + special attack damage, heals user for half of it
+spec_name4:     .string "Second Wind"       // heals 30% of max hp
+spec_name5:     .string "Double Jab"        // two hits of attack damage, each has a 20% chance to miss
+spec_name6:     .string "Reckless Charge"   // 3x attack damage, user takes recoil (can't go below 1 hp)
+
+// spec_table: every move in the game. Each entry is (name pointer, function pointer).
+// A move function is called as:  move(x0 = user struct, x1 = target struct) -> x0 = 1 if target died, else 0
+// To add a move: write the function, add a name string, add an entry here, bump spec_count.
+    .balign 8
+
+spec_table:
+    .dword spec_name1, move_heavy_strike
+    .dword spec_name2, move_fireball
+    .dword spec_name3, move_life_drain
+    .dword spec_name4, move_second_wind
+    .dword spec_name5, move_double_jab
+    .dword spec_name6, move_reckless_charge
+
+// Special move messages
+fmt_spec_header:        .string "Special moves:\n"
+fmt_spec_slot:          .string " %d: %s\n"
+fmt_spec_empty:         .string " %d: ---\n"
+fmt_spec_back:          .string " 0: Back\n"
+fmt_spec_empty_chosen:  .string "There is no move in that slot.\n"
+fmt_spec_used:          .string "%s used %s!\n"
+fmt_spec_missed:        .string "But it missed!\n"
+fmt_spec_recoil:        .string "%s is hurt by recoil! %s is now at %d/%d HP\n"
+fmt_learn_new:          .string "%s learned %s!\n"
+fmt_learn_known:        .string "%s already knows %s.\n"
+fmt_learn_full:         .string "%s wants to learn %s, but already knows 4 moves.\nChoose a move to forget (0 to keep your current moves):\n"
+fmt_learn_skip:         .string "%s did not learn %s.\n"
+fmt_learn_forget:       .string "%s forgot %s and learned %s!\n"
+
+.bss 
+player_name: .skip 16 // allocate 16 bytes for the player name
+spec_arr:   .skip 4
+enemy_struct: .skip struct_alloc
+time: .skip 16 // need for get_time
+
+//array of 4 special move structs: *move table location, int uses, in max_uses
+spec_moves: .skip (8+4+4)*4
+
+    .text
+    .balign 4
+    .global main
+
+main:
+    stp     fp, lr, [sp, main_alloc]!
+    mov     fp, sp
+
+print_title:
+    ldr     x0, =fmt_break
+    bl      printf
+
+    ldr     x0, =fmt_title_screen   //  prints title screen
+    bl      printf                  //  Should only be used at the start of the game.
+
+    ldr     x0, =fmt_break
+    bl      printf
+
+init_player:
+    mov     w1, #100              //  health points
+    mov     w2, #100              //  max hp
+    mov     w3, #112                  //  attack
+    mov     w4, #2                  //  deffense
+    mov     w5, #8                  //  speed
+    mov     w6, #0                  //  special attack  TODO unsure what value to store
+    mov     w7, #5                  //  player heal strength
+    ldr     x8, =player_name        //  address of the player name which is stores as an unitialized bss variable
+
+    add     x28, fp, #16            //  x28 = head of character stats struct
+    str     w1, [x28, struct_hp]
+    str     w2, [x28, struct_max_hp]
+    str     w3, [x28, struct_att]
+    str     w4, [x28, struct_def]
+    str     w5, [x28, struct_spd]
+    str     w6, [x28, struct_special_att]
+    str     w7, [x28, struct_heal]
+    str     w8, [x28, struct_name]
+
+// Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
+    ldr     x9, =spec_arr
+    mov     w10, #1
+    strb    w10, [x9, #0]
+    mov     w10, #2
+    strb    w10, [x9, #1]
+    strb    wzr, [x9, #2]
+    strb    wzr, [x9, #3]
+
+    ldr     x0, =fmt_input_word
+    ldr     x1, =player_name           // Await input for name, store in the uninitialized bss variable player_name
+    bl      scanf
+
+    ldr     x0, =fmt_name_given
+    ldr     x1, [x28, struct_name]
+    bl      printf
+
+    bl      print_break
+start_prompt: // Ask the player if they would like to start the game
+    ldr     x0, =fmt_start_game
+    bl      printf
+
+    ldr     x0, =fmt_input_number
+    ldr     x1, =choice
+    bl      scanf
+
+    ldr     x14, =choice
+    ldr     w19, [x14]
+    cmp     w19, 2
+    b.eq    end_program
+    cmp     w19, 1
+    mov     x0, x28
+    b.eq    game_initialize
+    ldr     x0, =start_prompt
+    b.ne    invalid_input
+game_initialize:
+    //w19 = diffuculty (increases by 1 after upgrading)
+    mov w19, 0
+game_loop:
+    mov w0, w19
+    ldr x1, =enemy_struct
+    bl generate_enemy
+    mov x0, x28
+    ldr x1, =enemy_struct
+    bl battle_loop
+    // TODO decide on how long the game goes on for. for now it repeats until you lose
+    cmp w0, 1
+    b.ne game_over
+game_continue_prompt: // Asks the player if they would like to continue battling or would like to end their run.
+    ldr     x0, =fmt_continue_game
+    bl      printf
+    ldr     x0, =fmt_input_number
+    ldr     x1, =choice
+    bl      scanf
+    ldr     x14, =choice
+    ldr     w0, [x14]
+    cmp     w0, #2
+    b.eq    game_quit
+    cmp     w0, #1
+    b.eq    game_continue
+    ldr     x0, =game_continue_prompt
+    b       invalid_input
+game_continue:
+    mov     x0, x28
+    bl      upgrade
+    add     w19, w19, 1
+    b        game_loop
+game_over:
+    ldr x0, =fmt_game_over
+    ldr x1, [x28, struct_name]
+    bl printf
+    b end_program
+game_quit: // Todo: maybe add final stats when the player ends?
+    ldr x0, =fmt_game_quit
+    bl printf
+end_program:
+    ldp     fp, lr, [sp], main_dealloc
+    ret
+//end of main
+
+// Commonly used print statements condensed into a label for easier calling
+print_break: // just to make it quicker to print break
+    stp     fp, lr, [sp, -16]!
+    mov     fp, sp
+    ldr     x0, =fmt_break
+    bl      printf
+    ldp     fp, lr, [sp], 16
+    mov     w0, 0
+    ret
+
+invalid_input: // This function expects a label to jump to after printing the message. 
+    str     x0, [sp,-16]!
+    ldr     x0, =fmt_invalid_input
+    bl      printf
+
+    ldr     x0, [sp],16
+    br      x0
+
+
+    generate_enemy_alloc = -32
+    generate_enemy_dealloc = -generate_enemy_alloc 
+//w0 = difficulty int, x1 = enemy struct location
+//does not return anything
+generate_enemy:
+    stp     fp, lr, [sp, generate_enemy_alloc]!
+    mov     fp, sp
+    str     x19, [fp, 16]
+    str     x20, [fp, 24]
+
+    mov     x19, x1
+    add     x20, x0, 1 // Store difficulty +1 to make the mod math work
+    // Base enemy stats are selected first, then each stat is increased/decreased by a random ammount
+    
+    bl      random
+    mov     x3, x20
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod(difficulty+1)
+    sub     x0, x0, x2              // x0 = rand num from 0-difficulty
+
+    mov     w1, #100              //  health points, initially hp=max_hp
+    mov     w2, 3                   // Health points will be increased by a multiple of three (I chose this arbitrarily) random*3
+    mul     w0, w0, w2
+    add     w1, w1, w0 
+
+    str     w1, [x19, struct_hp]
+    str     w1, [x19, struct_max_hp]
+
+    bl      random
+    mov     x3, x20
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod(difficulty+1)
+    sub     x0, x0, x2              // x0 = rand num from 0-difficulty
+
+    mov     w1, #5                  //  attack
+    add     w1, w1, w0              // Attack will increased by random*1
+    str     w1, [x19, struct_att]
+
+    bl      random
+    mov     x3, x20                 // defense scales approximately half as fast as other stats (again, arbitrarily)
+    lsr     x3, x3, #1
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod((difficulty+1)/2)
+    sub     x0, x0, x2              // x0 = rand num from 0-difficulty
+
+    mov     w1, #2                  //  defense
+    add     w1, w1, w0
+    str     w1, [x19, struct_def]
+
+    bl      random
+    mov     x3, x20
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod(difficulty+1)
+    sub     x0, x0, x2              // x0 = rand num from 0-difficulty
+    mov     w1, #8                  //  speed
+    add     w1, w1, w0
+    str     w1, [x19, struct_spd]
+
+    mov     w1, #0                  //  special attack  TODO unsure what value to store
+    str     w1, [x19, struct_special_att]
+
+    bl      random
+    mov     x3, x20
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod(difficulty+1)
+    sub     x0, x0, x2              // x0 = rand num from 0-difficulty
+    mov     w1, #5
+    add     w1, w1, w0
+    str     w1, [x19, struct_heal]
+// Choose a random name for the enemy from an array of names
+    bl      random
+
+    mov     x3, #4
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod 4
+    sub     x0, x0, x2              // x0 = rand num from 0-3
+
+    ldr     x7, =en_names
+    mov     x1, #8                  // Size of an address in bytes
+    mul     x0, x0, x1              // Offest in bytes from the beginning of the array of names
+    add     x0, x0, x7
+    ldr     x7, [x0]
+
+    str     x7, [x19, struct_name]   // TODO
+
+    ldr     x19, [fp, 16]
+    ldr     x20, [fp, 24]
+    ldp     fp, lr, [sp], generate_enemy_dealloc
+    ret
+
+// battle_loop(x0 = head of player struct, x0 = head of enemy struct) -> x0 = 0: player lost, 1: player won
+battle_loop: // Runs the battle loop. Takes in fp to be able to call player and enemy values. Returns 1 if player wins, 0 if player loses
+    stp     fp, lr, [sp, battle_alloc]!
+    mov     fp, sp
+
+    str     x19, [fp, #16]          // preserved registers
+    str     x20, [fp, #24]          // only to be reverted when the battle has ended
+
+    mov     x19, x0                 // x19 = head of player struct
+    mov     x20, x1                 // x20 = head of enemy struct
+
+    mov     x9, x0      // move fp from x0 to x9    
+battle_loop_player:
+player_prompt:
+    // Will propt the player for hat action they would like to take during this turn.
+    // Actions have a designated number. The user will input a number corosponding to the action they want to take.
+    // Actions:
+    // Attack
+    // Heal
+    // Special Move TODO
+
+    ldr     x0, =fmt_player_options
+    bl      printf                  // print options
+
+    ldr     x0, =fmt_input_number
+    ldr     x1, =choice
+    bl      scanf                   // take player input for option
+
+    ldr     x0, =choice             //  load input
+    ldr     w0, [x0]
+    cmp     w0, 1                   // compare imput switch
+    b.eq    player_attack           // 1:
+
+    cmp     w0, 2
+    b.eq    player_heal             // 2:
+
+    cmp     w0, #3
+    b.eq    player_special          // 3:
+
+    // if skipped all other compares, we got an invalid input so reprompt player
+    ldr     x0, =player_prompt
+    b       invalid_input
+
+player_attack:
+    mov     x0, x19
+    mov     x1, x20
+    bl      attack_sr           // does attack
+    cmp     x0, #1              // if enemy killed
+    b.eq    battle_loop_won     // battle won
+    b       battle_loop_enemy   // else enemy turn
+
+player_heal:
+    mov     x0, x19
+    bl      heal_sr
+    b       battle_loop_enemy
+
+battle_loop_enemy:
+    bl      random
+
+    mov     x3, #101
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod 100
+    sub     x0, x0, x2              // x0 = rand num from 0-100
+
+    cmp     x0, #70                 // %70 chance for attack
+    b.le    battle_loop_en_attack
+
+    cmp     x0, #100                 // %20 chance for heal
+    b.le    battle_loop_en_heal
+
+    cmp     x0, #100              // %10 chance for special attack
+    b.le    battle_loop_en_special
+
+    b       battle_loop_enemy        // catch
+
+battle_loop_en_attack:
+    mov     x0, x20
+    mov     x1, x19
+    bl      attack_sr           // does attack
+    cmp     x0, #1              // if player killed
+    b.eq    battle_loop_lost    // battle lost
+    b       battle_loop_player  // else player turn
+
+battle_loop_en_heal:
+    mov     x0, x20
+    bl      heal_sr
+    b       battle_loop_player
+
+battle_loop_en_special:
+    bl      random
+    mov     x3, spec_count
+    udiv    x2, x0, x3
+    mul     x2, x2, x3          // math for mod spec_count
+    sub     x0, x0, x2          // x0 = rand num from 0-5
+    add     w0, w0, #1          // move number 1 to spec_count
+    mov     x1, x20             // user = enemy
+    mov     x2, x19             // target = player
+    //bl      use_move
+    cmp     x0, #1              // if player killed
+    b.eq    battle_loop_lost
+    b       battle_loop_player
+
+battle_loop_won:
+    mov     x0, #1
+    ldr     x19, [fp, #16]          // restore preserved registers
+    ldr     x20, [fp, #24]          
+    ldp     fp, lr, [sp], battle_dealloc
+    ret
+battle_loop_lost:
+    mov     x0, #0
+    ldr     x19, [fp, #16]          // restore preserved registers
+    ldr     x20, [fp, #24]          
+    ldp     fp, lr, [sp], battle_dealloc
+    ret
+
+
+    .balign 4
+    .global heal_sr
+//This function will heal player or enemy should just pass where the struct is located to x0 
+//x0 is the address of the player or enemeny begining struct
+heal_sr:
+    stp fp, lr, [sp, #-16]!
+    ldr w1, [x0, struct_hp] //Current Health 
+    ldr w2, [x0, struct_max_hp] //Maximum Health 
+    ldr w3, [x0, struct_heal] //Heal power
+    add w1, w1, w3 
+    cmp w1, w2
+    b.gt over_max
+    str w1, [x0, struct_hp]
+    b print_heal
+over_max:
+    str w2, [x0, struct_hp]
+print_heal:
+    ldr x1,  [x0, struct_name]
+    ldr w2,  [x0, struct_hp]
+    ldr w3,  [x0, struct_max_hp]
+    ldr x0, =fmt_heal
+    bl printf 
+    ldp fp, lr, [sp], 16
+    RET                
+
+
+
+player_special: 
+/*
+Idea is to iterate through the array and print the special moves in order, need to have a function for each move. 
+Then let the player choose
+*/
+
+//special attacks 
+mov     x0, x19
+    mov     x1, x20
+    bl      special_sr          // shows the move menu and uses the chosen move
+    cmp     x0, #1              // 1: enemy killed
+    b.eq    battle_loop_won
+    cmp     x0, #2              // 2: player picked "Back", let them choose another action
+    b.eq    player_prompt
+    b       battle_loop_enemy   // 0: enemy still alive, enemy's turn
+
+//args: x0: player struct pointer
+// This function handles the
+begin_battle:
+    stp fp, lr, [sp, -16]!
+    bl  battle_loop
+    ldp fp, lr, [sp], 16
+    ret
+    
+
+
+//Get a random 64 bit number, stores x1 and x2 and x8 incase system call will over write these 
+//Number is stored in x0 
+//Maybe add in error checking in case
+random:
+    STP X1, X2, [SP, #-32]!
+    STR X8, [SP, #16]
+    MOV x8, #278
+    //Where the random number will be stored    
+    ADD X0, SP, #24
+    MOV X1, #8
+    MOV X2, #0    
+    SVC #0
+    LDR X0, [SP, #24]
+
+    LDR X8, [SP, #16]
+    LDP X1, X2, [SP], #32
+    RET
+
+
+
+    .balign 4
+    .global special_sr
+//return: 0 if enemy alive, 1 if enemy dead, 2 if cancelled
+special_sr:
+    stp     fp, lr, [sp, special_sr_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, special_sr_reg1]
+    str     x21, [fp, special_sr_reg2]
+    mov     x19, x0
+    mov     x20, x1
+    //unsigned int index
+    mov     w21, 0
+    //print list
+special_sr_loop:
+    ldr x0, =fmt_player_special
+    add w1, w21, 1
+    ldr x2, =spec_moves
+    //gets pointer to spec_table from spec_moves list. (size of table element = 16)
+    lsl w5, w21, 4
+    add x2, x2, w21, uxtw
+    ldr w3, [x2, spec_mp]
+    ldr w4, [x2, spec_max_mp]
+    ldr x2, [x2, w21, uxtw]
+    bl printf
+    add x21, x21, 1
+    cmp x21, 4
+    b.lt special_sr_loop
+    ldr x0, =fmt_player_skip_special
+    bl printf
+    //get input
+special_sr_input:
+    ldr x0, =fmt_input_number
+    add x1, fp, 40
+    bl scanf
+    ldr w21, [fp, 40]
+    //check if input is 5
+    cmp w21, 5
+    mov x0, 2
+    b.eq special_sr_ret
+    //check if input is valid
+    ldr x0, =special_sr_input
+    b.gt invalid_input
+    cmp w21, 0
+    b.le invalid_input
+    //check if special move has mp
+    ldr x2, =spec_moves
+    sub w21, w21, 1
+    lsl w21, w21, 4
+    add x2, x2, w21, uxtw //sp now points to the used move on spec_moves
+    ldr w21, [x2, spec_mp]
+    cmp w21, 0
+    b.eq invalid_input
+    //-1 mp then use move
+    sub w21, w21, 1
+    str w21, [x2, spec_mp]
+    ldr x21, [x2, spec_e_func] //get special move function pointer
+    mov x0, x19
+    mov x1, x20
+    blr x21
+    //return whatever x0 happens to be (should be set by the special funciton)
+special_sr_ret:
+    ldp     x19, x20, [fp, special_sr_reg1]
+    ldr     x21, [fp, special_sr_reg2]
+    ldp     fp, lr, [sp], attack_sr_dealloc
+    ret
+
+//Should have special upgrades and normal upgrades, normal upgrades will just 
+//x0 is the address of the player or eneey begining struct 
+//Gonna store all registers just in case 
+//Generate (0-7) 3 bit random number 
+upgrade:
+    stp fp, lr, [sp, #-64]!
+    stp x20, x21, [SP, #16]
+    str x22, [sp, #32]
+    str x23, [sp, #40]
+    str x24, [sp, #48]
+    str x25, [sp, #56]
+    mov x20, x0 
+    bl random
+    ldr x8, =counter
+    ldr x9, [x8]
+    ubfx x1, x0, #0, #3    
+    ubfx x2, x0, #3, #3    
+    ubfx x3, x0, #6, #3    
+    ubfx x4, x0, #9, #3
+    mul x1, x9,x1
+    mul x2, x9,x2
+    mul x3, x9,x3
+    mul x4, x9,x4
+    mov x22, x1
+    mov x23, x2
+    mov x24, x3
+    mov x25, x4
+    add x9, x9, #5
+    str x9, [x8]
+upprint: 
+    ldr x0, =fmt_player_upgrade_standard
+    mov x1, x22
+    mov x2, x23
+    mov x3, x24
+    mov x4, x25
+    bl printf
+    ldr     x0, =fmt_input_number
+    ldr     x1, =choice
+    bl scanf
+    ldr x1, =choice
+    ldr w1, [x1]
+    cmp x1, #1
+    b.eq uphp
+    cmp x1, #2
+    b.eq upatt
+    cmp x1, #3
+    b.eq updef
+    cmp x1, #4
+    b.eq upspeed
+    b upinvalid
+uphp:
+    ldr w21, [x20,#20]
+    add w21, w21, w22
+    str w21, [x20, #20] 
+    b upend
+upatt:
+    ldr w21, [x20,#24]
+    add w21, w21, w23
+    str w21, [x20, #24] 
+    b upend
+updef:
+    ldr w21, [x20,#28]
+    add w21, w21, w24
+    str w21, [x20, #28] 
+    b upend
+upspeed:
+    ldr w21, [x20,#32]
+    add w21, w21, w25
+    str w21, [x20, #32] 
+    b upend
+upinvalid:
+    ldr x0, =fmt_invalid_input
+    bl printf
+    b upprint
+upend: 
+    ldr x25, [sp, #56]
+    ldr x24, [sp, #48]
+    ldr x23, [sp, #40]
+    ldr x22, [sp, #32]
+    ldp x20, x21, [SP, #16]
+    ldp fp, lr, [sp], #64
+    RET
+//If we have time Going to do an upgrade that heals or damages the enemy and scales depending on the number of inputs registered in an 10 second period 
+//need to look at svc calls 
+event_hp_gain:
+
+event_hp_loss: 
+
+get_time: 
+
+
+
+
+// attack_sr(x0 = attacker struct address head, x1 = damage taker address head, x2 = multiplyer) -> x0 = 0: defender lived, 1: defender died
+    .balign 4
+    .global attack_sr
+attack_sr:  // This function takes an attacker and damages a defender, will calculate for dodge chance baised off of defender speed
+    stp     fp, lr, [sp, attack_sr_alloc]! // store label to jump to 
+    mov     fp, sp
+
+    str     x2, [fp, #16]   // store values to be preserved later
+    str     x3, [fp, #24]
+    str     x4, [fp, #32]
+    str     x5, [fp, #40]
+
+    mov     x5, x0                  // will be calling random. attacker address needs to be moved to make room for the return value
+    bl      random
+
+    mov     x3, #101
+    udiv    x2, x0, x3          
+    mul     x2, x2, x3              // math for mod 100
+    sub     x0, x0, x2              // x0 = rand num from 0-100
+
+    ldr     w4, [x1, struct_spd]    // x4 = defender spd value
+    cmp     w4, w0                  // if defender speed is > x0 
+    b.ge    attack_sr_miss          // attacker missed
+
+    ldr     w2, [x5, struct_att]    // x2 = attacker att value
+    ldr     w3, [x1, struct_hp]     // x3 = defender hp value
+    
+    subs    w3, w3, w2              // deal damage
+    str     w3, [x1, struct_hp]     // store hp
+
+    cmp     w3, #0                  
+    b.le    attack_sr_deffender_died// defender died
+    
+    ldr     x0, =fmt_damage_taken
+    ldr     x2, [x1, struct_name]     // print who got damaged, and their current hp
+    ldr     w3, [x1, struct_hp]
+    ldr     w4, [x1, struct_max_hp]
+    ldr     x1, [x1, struct_name]
+    bl      printf
+
+    mov     x0, #0                  // defender lived
+    b       attack_sr_ret           // ret
+
+attack_sr_deffender_died:
+    ldr     x0, =fmt_damage_taken
+    ldr     x2, [x1, struct_name]
+    mov     w3, #0                  // 0 hp
+    str     w3, [x1, struct_hp]     // store hp as 0
+    ldr     w4, [x1, struct_max_hp]
+    ldr     x1, [x1, struct_name]
+    bl      printf
+    mov     x0, #1                  // ret value 1
+
+    b       attack_sr_ret
+
+attack_sr_miss:
+    ldr     x0, =fmt_dodge_success
+    ldr     x1, [x1, struct_name]   // print attack missed
+    bl      printf
+
+    mov     x0, #0                  // no one took damage, no one died
+    b       attack_sr_ret
+
+attack_sr_ret:
+    ldr     x2, [fp, #16]   // load values to be preserved now
+    ldr     x3, [fp, #24]
+    ldr     x4, [fp, #32]
+    ldr     x5, [fp, #40]
+
+    ldp     fp, lr, [sp], attack_sr_dealloc
+    ret
+
+/* 
+    Special move functions:
+*/
+
+move_heavy_strike:
+    ret
+
+move_fireball:
+    ret
+
+move_life_drain:
+    ret
+
+move_second_wind:
+    ret
+
+move_double_jab:
+    ret
+
+move_reckless_charge:
+    ret
+    
