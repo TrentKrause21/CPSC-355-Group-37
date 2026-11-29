@@ -49,12 +49,13 @@ special_sr_dealloc = -special_sr_alloc
 
 // special attacks
 spec_entry_size = 16
+spec_moves_size = 16
 spec_e_name = 0             // offset of the name pointer in an entry
 spec_e_func = 8             // offset of the function pointer in an entry
 spec_count = 6              // how many moves exist in spec_table
 spec_slots = 4              // how many players can know at once.
-spec_mp = 4                 // offset of remaining uses of a move on spec_moves table
-spec_max_mp = 8             // offset of max uses of a move on spec_moves table
+spec_mp = 8                 // offset of remaining uses of a move on spec_moves table
+spec_max_mp = 12             // offset of max uses of a move on spec_moves table
 
 
 heavy_strike_miss_chance = 35   // % chance Heavy Strike misses
@@ -211,13 +212,21 @@ init_player:
     str     w8, [x28, struct_name]
 
 // Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
-    ldr     x9, =spec_arr
-    mov     w10, #1
-    strb    w10, [x9, #0]
-    mov     w10, #2
-    strb    w10, [x9, #1]
-    strb    wzr, [x9, #2]
-    strb    wzr, [x9, #3]
+    ldr     x9, =spec_moves
+    ldr     x11, =spec_table
+    //store moves, max mp/current mp
+    //heavy strike
+    mov     w12, 8
+    str     x11, [x9, #0]
+    str     w12, [x9, spec_mp]
+    str     w12, [x9, spec_max_mp]
+    //fireball
+    add     x9, x9, spec_moves_size
+    add     x11, x11, spec_entry_size
+    mov     w12, 5
+    str     x11, [x9]
+    str     w12, [x9, spec_mp]
+    str     w12, [x9, spec_max_mp]
 
     ldr     x0, =fmt_input_word
     ldr     x1, =player_name           // Await input for name, store in the uninitialized bss variable player_name
@@ -607,11 +616,15 @@ special_sr_loop:
     ldr x2, =spec_moves
     //gets pointer to spec_table from spec_moves list. (size of table element = 16)
     lsl w5, w21, 4
-    add x2, x2, w21, uxtw
+    add x2, x2, w5, uxtw
     ldr w3, [x2, spec_mp]
     ldr w4, [x2, spec_max_mp]
-    ldr x2, [x2, w21, uxtw]
+    cmp w4, 0 //this should be 0 if there is no spell in that slot
+    b.eq special_sr_loop_skip
+    ldr x2, [x2] //this gets the element in the table
+    ldr x2, [x2] //this gets the string from the element
     bl printf
+special_sr_loop_skip: // if printing is skipped if null
     add x21, x21, 1
     cmp x21, 4
     b.lt special_sr_loop
@@ -821,7 +834,7 @@ attack_sr_ret:
 
 /* 
     Special move functions:
-    
+
 */
 
 move_heavy_strike:
