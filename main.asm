@@ -126,6 +126,7 @@ fmt_game_quit:      .string "Alright then, enjoy your glory.\n"
 fmt_game_over:      .string "%s has fallen. Game Over\n"
 
 // Upgrade Messages
+fmt_upgrade_blocked: .string "Hang on a second, it looks like there's someone blocking the path to the upgrades.\n"
 fmt_upgrade_get: .string "For your bravery and strength in that last fight, you've earned yourself an upgrade!\n"
 fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase HP by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by %d\n"
 fmt_player_upgrade_attack: .string "Attack has been increased by %d\n"
@@ -818,6 +819,8 @@ upgrade:
     b.eq up_mochi
     b no_mochi
 up_mochi: 
+    ldr x0, =fmt_upgrade_blocked
+    bl printf
     mov x0, x20 //move struct back to x0 
     bl event //goes to time_functions
     b upend
