@@ -91,6 +91,9 @@ fmt_invalid_input:  .string "That is not a valid input. Please try again.\n"
 // Main title messages
 fmt_title_screen: .string "        Welcome to TODO___NAME____OF____GAME____.\n               We have been expecting you.\n Lets start with a name, what should we call you gladiator?\n"
 fmt_name_given:   .string "Hello %s, I wont sugar coat it, you're in for a rough time.\n"
+fmt_name_long:    .string "Sorry, that's too long of a name. Please try again.\n"
+fmt_name_prompt:  .string "Enter a name (< 16 Characters):"
+fmt_no_name:      .string "Sorry, I didn't catch your name there. Please try again.\n"
 fmt_start_game:   .string "Are you ready to begin your journey to the top? \n1: Yes\n2: No\n"
 
 // Gameplay messages
@@ -194,10 +197,11 @@ print_title:
     ldr     x0, =fmt_break
     bl      printf
 
+
 init_player:
     mov     w1, #100              //  health points
     mov     w2, #100              //  max hp
-    mov     w3, #10                 //  attack
+    mov     w3, #5                  //  attack
     mov     w4, #2                  //  deffense
     mov     w5, #8                  //  speed
     mov     w6, #0                  //  special attack  TODO unsure what value to store
@@ -213,6 +217,66 @@ init_player:
     str     w6, [x28, struct_special_att]
     str     w7, [x28, struct_heal]
     str     w8, [x28, struct_name]
+
+get_player_name:
+    ldr     x0, =fmt_name_prompt
+    bl      printf
+
+    ldr     x0, =fmt_input_word
+    ldr     x1, =player_name           // Await input for name, store in the uninitialized bss variable player_name
+    bl      scanf
+    mov     x0, 0
+    ldr     x1, [x28, struct_name]
+check_name_length:
+    ldrb    w2, [x1, x0]
+    cmp     w2, #0
+    b.eq    name_end
+    add     w0, w0, #1
+    b       check_name_length
+name_end:
+    cmp     w0, #16 // If the player has inputted more than 16 characters, reprompt them for the name
+    b.gt    name_too_long
+    cmp     w0, #0
+    b.eq    name_not_given
+
+    b       name_given
+
+name_too_long:  // If name is too long
+    ldr     x0, =fmt_name_long
+    bl      printf
+    mov     x0, 0
+    ldr     x1, [x28, struct_name]
+clear_name_buffer:
+    ldrb    w2, [x1, x0]
+    cmp     w2, #0
+    b.eq    clear_name_buffer_done
+    mov     w2, 0
+    strb    w2, [x1, x0]
+    add     x0, x0, 1
+    b       clear_name_buffer
+clear_name_buffer_done:
+    bl      clear_input
+    b       get_player_name
+name_not_given: // If no name is given
+    ldr     x0, =fmt_no_name
+    bl      printf
+    b       get_player_name
+name_given: // If name is given and name is ok
+    ldr     x0, =fmt_name_long
+    ldr     x0, =fmt_name_given
+    ldr     x1, [x28, struct_name]
+    bl      printf
+
+    bl      print_break
+    bl      clear_input // clear any excess input from the input buffer
+// Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
+    ldr     x9, =spec_arr
+    mov     w10, #1
+    strb    w10, [x9, #0]
+    mov     w10, #2
+    strb    w10, [x9, #1]
+    strb    wzr, [x9, #2]
+    strb    wzr, [x9, #3]
 
 // Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
     ldr     x9, =spec_moves
@@ -231,15 +295,6 @@ init_player:
     str     w12, [x9, spec_mp]
     str     w12, [x9, spec_max_mp]
 
-    ldr     x0, =fmt_input_word
-    ldr     x1, =player_name           // Await input for name, store in the uninitialized bss variable player_name
-    bl      scanf
-
-    ldr     x0, =fmt_name_given
-    ldr     x1, [x28, struct_name]
-    bl      printf
-
-    bl      print_break
 start_prompt: // Ask the player if they would like to start the game
     ldr     x0, =fmt_start_game
     bl      printf
@@ -316,10 +371,25 @@ invalid_input: // This function expects a label to jump to after printing the me
     str     x0, [sp,-16]!
     ldr     x0, =fmt_invalid_input
     bl      printf
+    bl      clear_input // clear excess input to avoid getting caught in a loop
 
     ldr     x0, [sp],16
     br      x0
+// The code for the clear_input function was taken from the aarch64 playground example program "Data Structures Visualizer"
+clear_input:
+    stp     x29, x30, [sp, -16]!
+    mov     x29, sp
+clear_input_loop:
+    bl      getchar
+    cmp     w0, '\n'
+    b.eq    clear_input_done
+    cmp     w1, -1
+    b.ne    clear_input_loop
 
+clear_input_done:
+    ldp     x29, x30, [sp], #16
+    mov     w0, 0
+    ret
 
     generate_enemy_alloc = -32
     generate_enemy_dealloc = -generate_enemy_alloc 
