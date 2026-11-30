@@ -810,7 +810,19 @@ upgrade:
     str x23, [sp, #40]
     str x24, [sp, #48]
     str x25, [sp, #56]
-    mov x20, x0 
+
+    mov x20, x0 //struct now stored in x20 
+
+    bl random
+    ands    x2, x0, #3 //1 in 4 chances to seeing mochi
+    b.eq up_mochi
+    b no_mochi
+up_mochi: 
+    mov x0, x20 //move struct back to x0 
+    bl event //goes to time_functions
+    b upend
+
+no_mochi:
     ldr x0, =fmt_upgrade_get
     bl printf
     bl random
