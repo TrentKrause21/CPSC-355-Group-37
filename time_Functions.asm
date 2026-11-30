@@ -6,7 +6,7 @@ define(lr, x30)
 
     .data
 
-fmt_mochi: .string "A wild Mochi the Panda appeared\nThis Panda looks hungry, feed it some food by pressing 1!\n" 
+fmt_mochi: .string "A wild Mochi the Panda appeared\nThis Panda looks hungry, feed it some food by pressing 1 as fast as you can!\n" 
 fmt_mochi_in: .string "%ld"
 fmt_mochi_wrong: .string "Wrong Button\n"
 fmt_mochi_e: .string "Feed Mochi\n"
