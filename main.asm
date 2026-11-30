@@ -88,8 +88,17 @@ counter: .word 1 //Personal for upgrade event used to increment
 // Universal messages
 fmt_invalid_input:  .string "That is not a valid input. Please try again.\n"
 
-// Main title messages
-fmt_title_screen: .string "        Welcome to TODO___NAME____OF____GAME____.\n               We have been expecting you.\n Lets start with a name, what should we call you gladiator?\n"
+// Main title messages (i promise these look good when printing)
+fmt_welcome_screen1: .string "-----------------------------------------------Welcome to----------------------------------------------- \n"
+fmt_welcome_screen2: .string "    _    ____  __  __          _                   _   ____                                              \n"
+fmt_welcome_screen3: .string "   / \\  |  _ \\|  \\/  | ___  __| |   __ _ _ __   __| | |  _ \\  __ _ _ __   __ _  ___ _ __ ___  _   _ ___  \n"
+fmt_welcome_screen4: .string "  / _ \\ | |_) | |\\/| |/ _ \\/ _`  |  / _` | '_ \\ / _` | | | | |/ _` | '_ \\ / _` |/ _ \\ '__/ _ \\| | | / __| \n"
+fmt_welcome_screen5: .string " / ___ \\|  _ <| |  | |  __/ (_| | | (_| | | | | (_| | | |_| | (_| | | | | (_| |  __/ | | (_) | |_| \\__ \\ \n"
+fmt_welcome_screen6: .string "/_/   \\_\\_| \\_\\_|  |_|\\___|\\__,_|  \\__,_|_| |_|\\__,_| |____/ \\__,_|_| |_|\\__, |\\___|_|  \\___/ \\__,_|___/ \n"
+fmt_welcome_screen7: .string "                                                                         |___/                           \n"
+fmt_welcome_screen8: .string "-------------------------------------------------------------------------------------------------------- \n"
+fmt_welcome_screen9: .string "         We have been expecting you.\n Lets start with a name, what should we call you gladiator?        \n"
+welcome_screen: .dword fmt_welcome_screen1,fmt_welcome_screen2,fmt_welcome_screen3,fmt_welcome_screen4,fmt_welcome_screen5,fmt_welcome_screen6,fmt_welcome_screen7,fmt_welcome_screen8,fmt_welcome_screen9
 fmt_name_given:   .string "Hello %s, I wont sugar coat it, you're in for a rough time.\n"
 fmt_name_long:    .string "Sorry, that's too long of a name. Please try again.\n"
 fmt_name_prompt:  .string "Enter a name (< 16 Characters):"
@@ -122,7 +131,6 @@ fmt_player_upgrade_attack: .string "Attack has been increased by %d\n"
 fmt_player_upgrade_def: .string "Defense has been increased by %d\n"
 fmt_player_upgrade_speed: .string "speed has been increased by %d\n"
 fmt_player_upgrade_hp: .string "HP has been increased by %d\n"
-
 // Enemy names ---- TODO: Come up with actual names
 en_name1:       .string "Brutus the Butcher"
 en_name2:       .string "Maximus IronJaw"
@@ -189,14 +197,18 @@ main:
     mov     fp, sp
 
 print_title:
-    ldr     x0, =fmt_break
-    bl      printf
+    ldr     x0, =welcome_screen
+    mov     x1, 9
+    bl      print_ascii_art
+    // Old code for printing title screen
+    // ldr     x0, =fmt_break
+    // bl      printf
 
-    ldr     x0, =fmt_title_screen   //  prints title screen
-    bl      printf                  //  Should only be used at the start of the game.
+    // ldr     x0, =fmt_title_screen   //  prints title screen
+    // bl      printf                  //  Should only be used at the start of the game.
 
-    ldr     x0, =fmt_break
-    bl      printf
+    // ldr     x0, =fmt_break
+    // bl      printf
 
 
 init_player:
@@ -403,6 +415,31 @@ clear_input_done:
     ldp     x29, x30, [sp], #16
     mov     w0, 0
     ret
+// Function for printing ascii art lines. Input: x0 is address of array containing pointers to ascii strings, x1 is number of lines to print 
+print_ascii_art:
+    stp     x29, x30, [sp, -48]!
+    mov     x29, x30
+    str     x19, [sp,16]
+    str     x20, [sp,24]
+    str     x21, [sp,32]
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, 0
+print_ascii_art_loop:
+    cmp     x21, x20
+    b.ge    print_ascii_art_done
+    ldr     x0, [x19, x21, lsl 3]
+    bl      printf
+    add     x21, x21, 1
+    b       print_ascii_art_loop
+    
+print_ascii_art_done:
+    ldr     x19, [sp,16]
+    ldr     x20, [sp,24]
+    ldr     x21, [sp,32]
+    ldp     x29, x30, [sp], 48
+    mov     w0, 0
+    ret    
 
     generate_enemy_alloc = -32
     generate_enemy_dealloc = -generate_enemy_alloc 
