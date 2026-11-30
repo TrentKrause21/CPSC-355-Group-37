@@ -109,13 +109,14 @@ fmt_battle_start:   .string "Battle begin! %s vs. %s\n"
 
 fmt_damage_taken:   .string "%s has been attacked. %s is now at %hd/%hd HP\n"
 fmt_dodge_success:  .string "%s has dodged an attack.\n"
-fmt_continue_game:  .string "You've won your battle! Would you like to keep going?\n1: Yes\n2: No\n"
-
+fmt_continue_game_prompt:  .string "You've won your battle! Would you like to keep going?\n1: Yes\n2: No\n"
+fmt_continue_game: .string "Alright then! But before we continue your fight, I've got a gift for you.\n"
 fmt_game_quit:      .string "Alright then, enjoy your glory.\n"
 
 fmt_game_over:      .string "%s has fallen. Game Over\n"
 
 // Upgrade Messages
+fmt_upgrade_get: .string "For your bravery and strength in that last fight, you've earned yourself an upgrade!\n"
 fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase HP by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by %d\n"
 fmt_player_upgrade_attack: .string "Attack has been increased by %d\n"
 fmt_player_upgrade_def: .string "Defense has been increased by %d\n"
@@ -157,9 +158,9 @@ spec_table:
 
 // Special move messages
 fmt_spec_header:        .string "Special moves:\n"
-fmt_spec_slot:          .string " %d: %s\n"
-fmt_spec_empty:         .string " %d: ---\n"
-fmt_spec_back:          .string " 0: Back\n"
+fmt_spec_slot:          .string "%d: %s\n"
+fmt_spec_empty:         .string "%d: ---\n"
+fmt_spec_back:          .string "0: Back\n"
 fmt_spec_empty_chosen:  .string "There is no move in that slot.\n"
 fmt_spec_used:          .string "%s used %s!\n"
 fmt_spec_missed:        .string "But it missed!\n"
@@ -216,7 +217,7 @@ init_player:
     str     w5, [x28, struct_spd]
     str     w6, [x28, struct_special_att]
     str     w7, [x28, struct_heal]
-    str     w8, [x28, struct_name]
+    str     x8, [x28, struct_name]
 
 get_player_name:
     ldr     x0, =fmt_name_prompt
@@ -321,6 +322,13 @@ game_loop:
     mov w0, w19
     ldr x1, =enemy_struct
     bl generate_enemy
+
+    ldr x0, =fmt_battle_start
+    ldr x1, [x28, struct_name]
+    ldr x2, =enemy_struct
+    ldr x2, [x2, struct_name]
+    bl printf
+
     mov x0, x28
     ldr x1, =enemy_struct
     bl battle_loop
@@ -328,7 +336,7 @@ game_loop:
     cmp w0, 1
     b.ne game_over
 game_continue_prompt: // Asks the player if they would like to continue battling or would like to end their run.
-    ldr     x0, =fmt_continue_game
+    ldr     x0, =fmt_continue_game_prompt
     bl      printf
     ldr     x0, =fmt_input_number
     ldr     x1, =choice
@@ -343,6 +351,8 @@ game_continue_prompt: // Asks the player if they would like to continue battling
     ldr     x0, =game_continue_prompt
     b       invalid_input
 game_continue:
+    ldr     x0, =fmt_continue_game
+    bl      printf
     mov     x0, x28
     bl      upgrade
     add     w19, w19, 1
@@ -477,7 +487,7 @@ generate_enemy:
     add     x0, x0, x7
     ldr     x7, [x0]
 
-    str     x7, [x19, struct_name]   // TODO
+    str     x7, [x19, struct_name]  
 
     ldr     x19, [fp, 16]
     ldr     x20, [fp, 24]
@@ -533,6 +543,7 @@ player_attack:
     bl      attack_sr           // does attack
     cmp     x0, #1              // if enemy killed
     b.eq    battle_loop_won     // battle won
+    bl      print_break
     b       battle_loop_enemy   // else enemy turn
 
 player_heal:
@@ -697,13 +708,17 @@ special_sr_loop:
     ldr w3, [x2, spec_mp]
     ldr w4, [x2, spec_max_mp]
     cmp w4, 0 //this should be 0 if there is no spell in that slot
-    b.eq special_sr_loop_skip
+    b.eq special_sr_empty_slot
     ldr x2, [x2] //this gets the element in the table
     ldr x2, [x2] //this gets the string from the element
     bl printf
+    b special_sr_loop_skip
+special_sr_empty_slot:
+    ldr x0, =fmt_spec_empty
+    bl printf
 special_sr_loop_skip: // if printing is skipped if null
     add x21, x21, 1
-    cmp x21, 2
+    cmp x21, 4
     b.lt special_sr_loop
     ldr x0, =fmt_player_skip_special
     bl printf
@@ -758,6 +773,8 @@ upgrade:
     str x24, [sp, #48]
     str x25, [sp, #56]
     mov x20, x0 
+    ldr x0, =fmt_upgrade_get
+    bl printf
     bl random
     ldr x8, =counter
     ldr x9, [x8]
