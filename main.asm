@@ -192,7 +192,7 @@ spec_moves: .skip (8+4+4)*4
     .text
     .balign 4
     .global main
-
+    .global clear_input
 main:
     stp     fp, lr, [sp, main_alloc]!
     mov     fp, sp
