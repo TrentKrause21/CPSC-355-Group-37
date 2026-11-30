@@ -158,12 +158,12 @@ spec_name6:     .string "Reckless Charge"   // 3x attack damage, user takes reco
     .balign 8
 
 spec_table:
-    .dword spec_name1, move_heavy_strike
-//    .dword spec_name2, move_fireball
-//    .dword spec_name3, move_life_drain
-    .dword spec_name4, move_second_wind
-//    .dword spec_name5, move_double_jab
-//    .dword spec_name6, move_reckless_charge
+    .dword spec_name1, move_heavy_strike        // entry 0
+    .dword spec_name4, move_second_wind         // entry 1
+    .dword spec_name2, move_fireball            // entry 2
+    .dword spec_name5, move_double_jab          // entry 3
+    .dword spec_name3, move_life_drain          // entry 4
+    .dword spec_name6, move_reckless_charge     // entry 5
 
 // Special move messages
 fmt_spec_header:        .string "Special moves:\n"
@@ -292,7 +292,7 @@ name_given: // If name is given and name is ok
     strb    wzr, [x9, #2]
     strb    wzr, [x9, #3]
 
-// Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
+    // Starting special attacks: slot 1 = Heavy Strike, slot 2 = Second Wind, slot 3 = Fireball, slot 4 = Double Jab
     ldr     x9, =spec_moves
     ldr     x11, =spec_table
     //store moves, max mp/current mp
@@ -301,10 +301,25 @@ name_given: // If name is given and name is ok
     str     x11, [x9, #0]
     str     w12, [x9, spec_mp]
     str     w12, [x9, spec_max_mp]
-    //fireball
+    //secondwind
     add     x9, x9, spec_moves_size
     add     x11, x11, spec_entry_size
     mov     w12, 5
+    str     x11, [x9]
+    str     w12, [x9, spec_mp]
+    str     w12, [x9, spec_max_mp]
+
+        //fireball
+    add     x9, x9, spec_moves_size
+    add     x11, x11, spec_entry_size
+    mov     w12, 4
+    str     x11, [x9]
+    str     w12, [x9, spec_mp]
+    str     w12, [x9, spec_max_mp]
+    //double jab
+    add     x9, x9, spec_moves_size
+    add     x11, x11, spec_entry_size
+    mov     w12, 4
     str     x11, [x9]
     str     w12, [x9, spec_mp]
     str     w12, [x9, spec_max_mp]
@@ -768,7 +783,7 @@ special_sr_input:
     bl clear_input
     ldr w21, [fp, 40]
     //check if input is 5
-    cmp w21, 2
+    cmp w21, 5                      // 5 = go back 
     mov x0, 2
     b.eq special_sr_ret
     //check if input is valid
@@ -1039,14 +1054,115 @@ move_heavy_strike_ret:
     ldp     fp, lr, [sp], #48
     ret
 
-move_fireball:
+//  helpers used by Fireball, Life Drain, Double Jab and Reckless Charge
+deal_damage_alloc = -(16 + 16) & -16
+deal_damage_dealloc = -deal_damage_alloc
+deal_damage:
+    stp     fp, lr, [sp, deal_damage_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, 16]
+    mov     x19, x0
+    ldr     w2, [x19, struct_hp]
+    subs    w2, w2, w1
+    csel    w2, w2, wzr, gt
+    str     w2, [x19, struct_hp]
+    cmp     w2, #0
+    cset    w20, eq
+    ldr     x0, =fmt_damage_taken
+    ldr     x1, [x19, struct_name]
+    mov     x2, x1
+    ldr     w3, [x19, struct_hp]
+    ldr     w4, [x19, struct_max_hp]
+    bl      printf
+    mov     x0, x20
+    ldp     x19, x20, [fp, 16]
+    ldp     fp, lr, [sp], deal_damage_dealloc
     ret
 
-move_life_drain:
+restore_hp:
+    stp     fp, lr, [sp, -16]!
+    mov     fp, sp
+    ldr     w2, [x0, struct_hp]
+    ldr     w3, [x0, struct_max_hp]
+    add     w2, w2, w1
+    cmp     w2, w3
+    csel    w2, w2, w3, le
+    str     w2, [x0, struct_hp]
+    ldr     x1, [x0, struct_name]
+    ldr     x0, =fmt_heal
+    bl      printf
+    ldp     fp, lr, [sp], 16
     ret
+
+rand_percent:
+    stp     fp, lr, [sp, -16]!
+    mov     fp, sp
+    bl      random
+    mov     x2, #100
+    udiv    x1, x0, x2
+    msub    x0, x1, x2, x0
+    ldp     fp, lr, [sp], 16
+    ret
+
+print_used:
+    stp     fp, lr, [sp, -16]!
+    mov     fp, sp
+    mov     x2, x1
+    ldr     x1, [x0, struct_name]
+    ldr     x0, =fmt_spec_used
+    bl      printf
+    ldp     fp, lr, [sp], 16
+    ret
+
+move_fireball: // fireball: attack + special attack damage, can't miss
+    stp     fp, lr, [sp, move_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, 16]
+    str     x21, [fp, 32]
+    mov     x19, x0
+    mov     x20, x1
+
+    ldr     x1, =spec_name2
+    bl      print_used
+
+    ldr     w1, [x19, struct_att]
+    ldr     w2, [x19, struct_special_att]
+    add     w1, w1, w2              // damage = attack + special attack
+    mov     x0, x20
+    bl      deal_damage
+    b       move_ret
+
+move_life_drain: // life drain: attack + special attack damage, heals the user for half of it
+    stp     fp, lr, [sp, move_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, 16]
+    str     x21, [fp, 32]
+    mov     x19, x0
+    mov     x20, x1
+
+    ldr     x1, =spec_name3
+    bl      print_used
+
+    ldr     w1, [x19, struct_att]
+    ldr     w2, [x19, struct_special_att]
+    add     w1, w1, w2              // damage = attack + special attack
+    mov     x0, x20
+    bl      deal_damage
+    mov     x21, x0                 // remember if the target died
+
+    ldr     w1, [x19, struct_att]
+    ldr     w2, [x19, struct_special_att]
+    add     w1, w1, w2
+    lsr     w1, w1, #1              // heal = damage / 2
+    mov     x0, x19
+    bl      restore_hp
+
+    mov     x0, x21
+    b       move_ret
 
 move_second_wind:
     stp    fp, lr, [sp, #-32]!
+    mov    fp, sp         // saves below overwrote special_sr's x19/x20
     str    x0, [fp, #16]  // save player struct pointer
     ldr    w1, [x0, struct_heal] // get heal value
     str    w1, [fp, #24]  // save heal value
@@ -1061,13 +1177,85 @@ move_second_wind:
     ldr    x0, [fp, #16]  // restore player struct pointer
     ldr    w1, [fp, #24]  // restore original heal value
     str    w1, [x0, struct_heal] // restore original heal value
-
+    
+    mov    x0, #0         // healing never kills the enemy
     ldp    fp, lr, [sp], #32
     ret
 
-move_double_jab:
-    ret
+move_double_jab: // double dab: two hits of attack damage, each has jab_miss_chance % chance to miss
+    stp     fp, lr, [sp, move_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, 16]
+    str     x21, [fp, 32]
+    mov     x19, x0
+    mov     x20, x1
 
-move_reckless_charge:
+    ldr     x1, =spec_name5
+    bl      print_used
+
+    mov     x21, #2                 // number of hits
+double_jab_loop:
+    bl      rand_percent
+    cmp     x0, jab_miss_chance
+    b.ge    double_jab_hit
+    ldr     x0, =fmt_spec_missed
+    bl      printf
+    b       double_jab_next
+double_jab_hit:
+    ldr     w1, [x19, struct_att]
+    mov     x0, x20
+    bl      deal_damage
+    cbnz    x0, move_ret            // target died, stop hitting
+double_jab_next:
+    subs    x21, x21, #1
+    b.ne    double_jab_loop
+    mov     x0, #0
+    b       move_ret
+
+move_reckless_charge:  // reckless charge: 3x attack damage, user takes 1/4 of that as recoil (can't go below 1 hp)
+    stp     fp, lr, [sp, move_alloc]!
+    mov     fp, sp
+    stp     x19, x20, [fp, 16]
+    str     x21, [fp, 32]
+    mov     x19, x0
+    mov     x20, x1
+
+    ldr     x1, =spec_name6
+    bl      print_used
+
+    ldr     w1, [x19, struct_att]
+    mov     w2, #3
+    mul     w1, w1, w2              // damage = 3 * attack
+    mov     x0, x20
+    bl      deal_damage
+    mov     x21, x0                 // remember if the target died
+
+    ldr     w1, [x19, struct_att]
+    mov     w2, #3
+    mul     w1, w1, w2
+    lsr     w1, w1, #2              // recoil = damage / 4
+    ldr     w3, [x19, struct_hp]
+    subs    w3, w3, w1
+    mov     w2, #1
+    csel    w3, w3, w2, gt          // if hp would drop to 0 or below, leave it at 1
+    str     w3, [x19, struct_hp]
+
+    ldr     x0, =fmt_spec_recoil    // "%s is hurt by recoil! %s is now at %d/%d HP"
+    ldr     x1, [x19, struct_name]
+    mov     x2, x1
+    ldr     w4, [x19, struct_max_hp]
+    bl      printf
+
+    mov     x0, x21
+    b       move_ret
+
+move_missed:
+    ldr     x0, =fmt_spec_missed
+    bl      printf
+    mov     x0, #0                  // missed, target is alive
+move_ret:
+    ldp     x19, x20, [fp, 16]
+    ldr     x21, [fp, 32]
+    ldp     fp, lr, [sp], move_dealloc
     ret
     
