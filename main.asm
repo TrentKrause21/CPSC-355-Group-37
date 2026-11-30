@@ -113,10 +113,10 @@ fmt_continue_game:  .string "You've won your battle! Would you like to keep goin
 
 fmt_game_quit:      .string "Alright then, enjoy your glory.\n"
 
-fmt_game_over:      .string "%s has fallen. Game Over"
+fmt_game_over:      .string "%s has fallen. Game Over\n"
 
 // Upgrade Messages
-fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase HP by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by%d  "
+fmt_player_upgrade_standard: .string "Choose an option:\n1:Increase HP by %d\n2:Increase Attack by %d\n3:Increase defense by %d\n4:Increase speed by %d\n"
 fmt_player_upgrade_attack: .string "Attack has been increased by %d\n"
 fmt_player_upgrade_def: .string "Defense has been increased by %d\n"
 fmt_player_upgrade_speed: .string "speed has been increased by %d\n"
@@ -225,6 +225,7 @@ get_player_name:
     ldr     x0, =fmt_input_word
     ldr     x1, =player_name           // Await input for name, store in the uninitialized bss variable player_name
     bl      scanf
+    bl      clear_input
     mov     x0, 0
     ldr     x1, [x28, struct_name]
 check_name_length:
@@ -268,7 +269,6 @@ name_given: // If name is given and name is ok
     bl      printf
 
     bl      print_break
-    bl      clear_input // clear any excess input from the input buffer
 // Starting special attacks: slot 1 = Heavy Strike, slot 2 = Fireball, slots 3-4 empty
     ldr     x9, =spec_arr
     mov     w10, #1
@@ -302,6 +302,8 @@ start_prompt: // Ask the player if they would like to start the game
     ldr     x0, =fmt_input_number
     ldr     x1, =choice
     bl      scanf
+    bl      clear_input // clear input stream immediately after reading so that anything that did not get read does not cause the player to get caught in a loop.
+
 
     ldr     x14, =choice
     ldr     w19, [x14]
@@ -331,6 +333,7 @@ game_continue_prompt: // Asks the player if they would like to continue battling
     ldr     x0, =fmt_input_number
     ldr     x1, =choice
     bl      scanf
+    bl      clear_input
     ldr     x14, =choice
     ldr     w0, [x14]
     cmp     w0, #2
@@ -368,12 +371,12 @@ print_break: // just to make it quicker to print break
     ret
 
 invalid_input: // This function expects a label to jump to after printing the message. 
-    str     x0, [sp,-16]!
+    stp     x29, x30, [sp, -32]!
+    str     x0, [sp,16]
     ldr     x0, =fmt_invalid_input
     bl      printf
-    bl      clear_input // clear excess input to avoid getting caught in a loop
-
-    ldr     x0, [sp],16
+    ldr     x0, [sp,16]
+    ldp     x29, x30, [sp], 32
     br      x0
 // The code for the clear_input function was taken from the aarch64 playground example program "Data Structures Visualizer"
 clear_input:
@@ -508,7 +511,7 @@ player_prompt:
     ldr     x0, =fmt_input_number
     ldr     x1, =choice
     bl      scanf                   // take player input for option
-
+    bl      clear_input
     ldr     x0, =choice             //  load input
     ldr     w0, [x0]
     cmp     w0, 1                   // compare imput switch
@@ -709,6 +712,7 @@ special_sr_input:
     ldr x0, =fmt_input_number
     add x1, fp, 40
     bl scanf
+    bl clear_input
     ldr w21, [fp, 40]
     //check if input is 5
     cmp w21, 2
@@ -781,6 +785,7 @@ upprint:
     ldr     x0, =fmt_input_number
     ldr     x1, =choice
     bl scanf
+    bl clear_input
     ldr x1, =choice
     ldr w1, [x1]
     cmp x1, #1
