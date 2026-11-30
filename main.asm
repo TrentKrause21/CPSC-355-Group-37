@@ -89,6 +89,7 @@ counter: .word 1 //Personal for upgrade event used to increment
 fmt_invalid_input:  .string "That is not a valid input. Please try again.\n"
 
 // Main title messages (i promise these look good when printing)
+// Title screen art generated using https://www.asciiart.eu/text-to-ascii-art
 fmt_welcome_screen1: .string "-----------------------------------------------Welcome to----------------------------------------------- \n"
 fmt_welcome_screen2: .string "    _    ____  __  __          _                   _   ____                                              \n"
 fmt_welcome_screen3: .string "   / \\  |  _ \\|  \\/  | ___  __| |   __ _ _ __   __| | |  _ \\  __ _ _ __   __ _  ___ _ __ ___  _   _ ___  \n"
