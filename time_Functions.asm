@@ -8,8 +8,8 @@ define(lr, x30)
 
 fmt_mochi: .string "A wild Mochi the Panda appeared\nThis Panda looks hungry, feed it some food by pressing 1!\n" 
 fmt_mochi_in: .string "%ld"
-fmt_mochi_wrong: .string "Wrong Button"
-fmt_mochi_e: .string "Feed Mochi"
+fmt_mochi_wrong: .string "Wrong Button\n"
+fmt_mochi_e: .string "Feed Mochi\n"
 fmt_mochi_end: .string "Mochi the panda is now satisfied\nAs a reward, mochi has increased your hp by %d\n "
 
 .bss 
@@ -73,11 +73,12 @@ event_loop_sucess:
     add x27, x27, #1//added one to hp 
     b event_loop
 event_end: 
+    mov     w26, w27
     ldr     w2, [x28]
     add     w27, w27, w2
     str     w27, [x28]
     ldr     x0, =fmt_mochi_end
-    mov     w1, w2
+    mov     w1, w26
     bl printf
     ldr     x28, [sp, 16]
     ldr     x27, [sp, 24]
@@ -85,4 +86,3 @@ event_end:
     ldr     x25, [sp, 40]
     ldp     fp, lr, [sp], 48
     ret
-
